@@ -1,27 +1,103 @@
-# PAMIL
-## PAMIL: Prototype Attention-based Multiple Instance Learning for Whole Slide Image Classification
-MICCAI 2024
+# PAMIL（改良版）
+## 子宮頸癌細胞診支援のためのプロトタイプ注意機構ベース多重インスタンス学習
 
-![Overview of PAMIL](./Image/overview.png)
+本リポジトリは、MICCAI 2024 で発表された **PAMIL**（Prototype Attention-based Multiple Instance Learning）をベースに、**複数の注意機構（マルチヘッドアテンション）** および **学習可能な温度関数** を導入した改良実装です。卒業論文の研究成果として公開しています。
 
-**Abstract.** Digital pathology images are not only crucial for diagnosing cancer but also play a significant role in treatment planning, and research into disease mechanisms. The multiple instance learning (MIL) technique provides an effective weakly-supervised methodology for analyzing gigapixel Whole Slide Image~(WSI). Recent advancements in MIL approaches have predominantly focused on predicting a singular diagnostic label for each WSI, simultaneously enhancing interpretability via attention mechanisms.
-However, given the heterogeneity of tumors, each WSI may contain multiple histotypes. Also, the generated attention maps often fail to offer a comprehensible explanation of the underlying reasoning process.
-These constraints limit the potential applicability of MIL-based methods in clinical settings. In this paper, we propose a Prototype Attention-based Multiple Instance Learning (PAMIL) method, designed to improve the model's reasoning interpretability without compromising its classification performance at the WSI level. PAMIL merges prototype learning with attention mechanisms, enabling the model to quantify the similarity between prototypes and instances, thereby providing the interpretability at instance level. Specifically, two branches are equipped in PAMIL, providing prototype and instance-level attention scores, which are aggregated to derive bag-level predictions. Extensive experiments are conducted on four datasets with two diverse WSI classification tasks, demonstrating the effectiveness and interpretability of our PAMIL.
+---
 
-## Training Model
+## 研究概要
 
-Depending on the task, we provide the project code for the multi-class and multi-label tasks.
+細胞診では、子宮頸部から採取した細胞をスライド上で観察し、前癌細胞や癌細胞を検出することで診断を行います。日本では1万人受診しても癌細胞を含む標本は2%未満であり、検査時間の大半が正常標本の観察に費やされています。
 
-### Preparing Dataset
+本研究では、PAMILを細胞診支援システムに応用し、以下の2点を改良しました。
 
-Before training the model, ensure that you save your patch features in the `--data_root_dir`. There is no limitation on obtaining patch features. In this paper, pre-trained ResNet50 is directly used to extract PATCH features. Store the features in an `.npy` file, using a dictionary with the key `feature` to save the features.
+### 改良点
 
-Next, save the dataset labels in separate CSV files to distinguish between different datasets. In each CSV file, `case_id` should represent the MD5 hash of the sample, and `slide_id` should represent the TCGA code of the slide. For multi-class tasks, `label` should be the unique label of the sample. For multi-label tasks, `label` should be a string of binary values like '0,1,0' indicating the presence or absence of each class.
+**1. 複数の注意機構（Multi-Head Attention）**
+- 元のPAMILは単一の注意機構のみで、多様な細胞形態の特徴を同時に捉えることが難しかった
+- 複数のアテンションヘッドを導入することで、標本内の多様なパターンや局所的特徴を異なる視点から同時に抽出できるようにした
 
-### Initialization of the Prototypes
+**2. 学習可能な温度関数（Learnable Temperature）**
+- パッチとプロトタイプの類似度を制御する仕組みが不十分だった課題を解決
+- 各アテンションヘッドに学習可能な温度パラメータを持たせることで、プロトタイプへの重み付けを柔軟に制御し、微妙な異常と明確な異常の両方を効率的に検出できるようにした
 
-After the data is organized, set the hyperparameters of `clustering.py` according to your set, and you can get your initial prototypes.
+---
 
-### Running Main Function
+## ベース論文
 
-Finally, you can train the model using the main function. It is worth noting that you need to modify the input parameters according to the actual situation. 
+> **PAMIL: Prototype Attention-based Multiple Instance Learning for Whole Slide Image Classification**
+> MICCAI 2024
+
+---
+
+## プロジェクト構成
+
+```
+PAMIL_multi_class/
+├── main.py                        # 学習・評価の実行スクリプト
+├── clustering.py                  # プロトタイプの初期化（クラスタリング）
+├── custom_image_processor.py      # 画像前処理
+├── models/
+│   ├── model_multihead_attention.py   # 改良モデル（マルチヘッド＋温度関数）
+│   └── model_protoattention.py        # ベースPAMILモデル
+├── datasets/
+│   ├── dataset_generic_npy.py     # .npy形式の特徴量データセット
+│   └── dataset_generic.py
+└── utils/
+    ├── core_utils.py              # 学習ループ
+    ├── eval_utils.py              # 評価指標
+    ├── utils.py                   # 共通ユーティリティ
+    ├── train_utils.py             # 学習補助関数
+    ├── visualization.py           # アテンションマップ可視化
+    └── file_utils.py
+```
+
+---
+
+## 使い方
+
+### 1. データセットの準備
+
+パッチ特徴量を `.npy` ファイルとして保存してください（キー: `feature`）。
+
+CSVファイルでラベルを管理します：
+
+| 列名 | 内容 |
+|------|------|
+| `case_id` | サンプルのMD5ハッシュ |
+| `slide_id` | スライドコード |
+| `label` | クラスラベル（多クラス分類の場合は整数） |
+
+### 2. プロトタイプの初期化
+
+```bash
+python clustering.py
+```
+
+ハイパーパラメータはスクリプト内で設定してください。
+
+### 3. 学習の実行
+
+```bash
+python main.py \
+  --data_root_dir /path/to/features \
+  --split_dir /path/to/splits \
+  --results_dir /path/to/results \
+  --model_type PAMIL \
+  --k 5
+```
+
+---
+
+## 動作環境
+
+- Python 3.8+
+- PyTorch
+- NumPy, pandas, scikit-learn
+
+---
+
+## 注意事項
+
+- 本実装は研究目的のものです
+- 学習データ（病理画像・特徴量ファイル）は含まれていません
